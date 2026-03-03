@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CropCycle — Smart Rotation Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --earth: #2D4A22;
+  --earth-mid: #4A7C39;
+  --earth-light: #7DB563;
+  --soil: #8B5E3C;
+  --wheat: #F5E6C8;
+  --sky: #E8F5E0;
+  --cream: #FDFAF4;
+  --ink: #1A2D15;
+  --mist: #A8C49A;
+  --danger: #C0392B;
+  --gold: #D4A017;
+  --border: rgba(74,124,57,0.15);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--cream);
+  color: var(--ink);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 10% 10%, rgba(125,181,99,0.07) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 80% at 90% 90%, rgba(45,74,34,0.05) 0%, transparent 60%),
+    url("data:image/svg+xml,%3Csvg width='60' height='60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 30 Q15 0 30 30 Q45 60 60 30' fill='none' stroke='%234A7C39' stroke-width='0.3' opacity='0.12'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+header {
+  position: relative; z-index: 10;
+  padding: 22px 48px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: rgba(253,250,244,0.9);
+  backdrop-filter: blur(10px);
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon { width: 42px; height: 42px; background: var(--earth); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.logo-text { font-family: 'Playfair Display', serif; font-size: 1.45rem; font-weight: 900; color: var(--earth); letter-spacing: -0.5px; }
+.logo-text span { color: var(--earth-light); }
+.header-badge { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--earth-mid); background: var(--sky); border: 1px solid var(--mist); padding: 5px 12px; border-radius: 20px; letter-spacing: 0.5px; }
+
+main {
+  position: relative; z-index: 5;
+  max-width: 1300px; margin: 0 auto;
+  padding: 36px 48px 80px;
+  display: grid;
+  grid-template-columns: 430px 1fr;
+  gap: 40px; align-items: start;
+}
+
+.panel {
+  background: white; border-radius: 20px;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 32px rgba(26,45,21,0.07);
+  overflow: hidden; position: sticky; top: 20px;
+  max-height: calc(100vh - 40px); overflow-y: auto;
+}
+.panel::-webkit-scrollbar { width: 4px; }
+.panel::-webkit-scrollbar-thumb { background: var(--mist); border-radius: 2px; }
+.panel-header {
+  background: var(--earth); padding: 20px 26px;
+  display: flex; align-items: center; gap: 10px;
+  position: sticky; top: 0; z-index: 5;
+}
+.panel-header h2 { font-family: 'Playfair Display', serif; color: white; font-size: 1.1rem; font-weight: 700; }
+.panel-body { padding: 22px 26px 26px; }
+
+.section-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--mist); margin-bottom: 10px; }
+.form-section { margin-bottom: 18px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.field-row-2 { grid-template-columns: 1fr 1fr; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 0.76rem; font-weight: 600; color: var(--earth-mid); }
+.field input, .field select {
+  width: 100%; padding: 8px 10px;
+  border: 1.5px solid rgba(74,124,57,0.2); border-radius: 9px;
+  background: var(--cream); color: var(--ink);
+  font-family: 'DM Sans', sans-serif; font-size: 0.88rem;
+  transition: border-color 0.2s, box-shadow 0.2s; outline: none;
+}
+.field input:focus, .field select:focus { border-color: var(--earth-light); box-shadow: 0 0 0 3px rgba(125,181,99,0.15); }
+.divider { height: 1px; background: rgba(74,124,57,0.1); margin: 16px 0; }
+
+.crops-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+.crop-chip {
+  padding: 6px 12px; border: 1.5px solid rgba(74,124,57,0.25); border-radius: 20px;
+  background: var(--cream); color: var(--earth-mid);
+  font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  transition: all 0.18s; user-select: none; display: flex; align-items: center; gap: 5px;
+}
+.crop-chip:hover { border-color: var(--earth-light); background: var(--sky); }
+.crop-chip.selected { background: var(--earth); color: white; border-color: var(--earth); }
+.crops-hint { font-size: 0.72rem; color: var(--mist); margin-top: 7px; }
+
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper-btn {
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1.5px solid rgba(74,124,57,0.25); background: var(--cream); color: var(--earth);
+  font-size: 1.1rem; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.stepper-btn:hover { background: var(--earth); color: white; border-color: var(--earth); }
+.stepper-val { font-family: 'DM Mono', monospace; font-size: 1.1rem; font-weight: 500; color: var(--earth); min-width: 24px; text-align: center; }
+
+.btn-primary {
+  width: 100%; padding: 13px; background: var(--earth); color: white; border: none;
+  border-radius: 12px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; font-weight: 600;
+  cursor: pointer; transition: all 0.22s; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-primary:hover { background: var(--earth-mid); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(45,74,34,0.28); }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-secondary {
+  padding: 8px 14px; border-radius: 9px; border: 1.5px solid var(--earth-light); background: white;
+  color: var(--earth); font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 600;
+  cursor: pointer; transition: all 0.18s; display: flex; align-items: center; gap: 6px;
+}
+.btn-secondary:hover { background: var(--sky); }
+
+.own-plan-toggle {
+  width: 100%; padding: 11px 14px;
+  border: 1.5px dashed rgba(74,124,57,0.3); border-radius: 12px;
+  background: none; color: var(--earth-mid);
+  font-family: 'DM Sans', sans-serif; font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: all 0.2s;
+}
+.own-plan-toggle:hover { background: var(--sky); border-color: var(--earth-light); }
+.own-plan-toggle .arrow { transition: transform 0.25s; font-size: 0.75rem; }
+.own-plan-toggle .arrow.open { transform: rotate(180deg); }
+
+.own-plan-body { display: none; margin-top: 12px; background: var(--sky); border-radius: 12px; padding: 14px; border: 1px solid rgba(74,124,57,0.12); }
+.own-plan-body.open { display: block; }
+
+.own-plan-sequence {
+  display: flex; flex-wrap: wrap; gap: 6px; min-height: 46px;
+  background: white; border-radius: 9px; padding: 8px 10px;
+  border: 1.5px solid rgba(74,124,57,0.2); align-items: center; margin-bottom: 10px;
+}
+.seq-tag {
+  display: flex; align-items: center; gap: 5px; background: var(--earth); color: white;
+  padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;
+}
+.seq-tag .rm { cursor: pointer; opacity: 0.7; font-size: 1rem; line-height: 1; }
+.seq-tag .rm:hover { opacity: 1; }
+.seq-num { font-family: 'DM Mono', monospace; font-size: 0.68rem; background: rgba(255,255,255,0.2); padding: 0 4px; border-radius: 3px; margin-right: 2px; }
+
+.own-plan-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.own-plan-chip {
+  padding: 5px 10px; border: 1.5px solid rgba(74,124,57,0.25); border-radius: 20px;
+  background: white; color: var(--earth-mid); font-size: 0.77rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+}
+.own-plan-chip:hover { background: var(--earth); color: white; border-color: var(--earth); }
+
+.btn-eval {
+  width: 100%; padding: 11px; background: white; color: var(--earth);
+  border: 1.5px solid var(--earth); border-radius: 10px;
+  font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 7px;
+}
+.btn-eval:hover { background: var(--sky); }
+.btn-eval:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.results-title { font-family: 'Playfair Display', serif; font-size: 1.9rem; font-weight: 900; color: var(--earth); line-height: 1.2; }
+.results-subtitle { color: var(--mist); font-size: 0.88rem; margin-top: 4px; margin-bottom: 22px; }
+
+.empty-state { background: white; border: 2px dashed rgba(74,124,57,0.18); border-radius: 20px; padding: 60px 40px; text-align: center; }
+.empty-icon { font-size: 3.5rem; margin-bottom: 14px; }
+.empty-title { font-family: 'Playfair Display', serif; font-size: 1.2rem; color: var(--earth); margin-bottom: 6px; }
+.empty-desc { color: var(--mist); font-size: 0.88rem; max-width: 260px; margin: 0 auto; }
+
+.loading-state { display: none; background: white; border-radius: 20px; border: 1px solid var(--border); padding: 48px; text-align: center; }
+.loading-state.show { display: block; }
+.loader-ring { width: 52px; height: 52px; border: 4px solid var(--sky); border-top-color: var(--earth-light); border-radius: 50%; animation: spin 0.85s linear infinite; margin: 0 auto 18px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { color: var(--earth-mid); font-weight: 500; font-size: 0.92rem; }
+.loading-sub { color: var(--mist); font-size: 0.8rem; margin-top: 3px; }
+
+.error-bar { display: none; background: #FFF5F5; border: 1px solid rgba(192,57,43,0.2); border-radius: 12px; padding: 14px 18px; color: var(--danger); font-size: 0.85rem; margin-bottom: 16px; align-items: flex-start; gap: 8px; }
+.error-bar.show { display: flex; }
+
+.result-card {
+  background: white; border-radius: 20px; border: 1px solid rgba(74,124,57,0.1);
+  box-shadow: 0 4px 16px rgba(26,45,21,0.06); margin-bottom: 18px; overflow: hidden;
+  animation: slideUp 0.35s ease both; transition: transform 0.2s, box-shadow 0.2s;
+}
+.result-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(26,45,21,0.11); }
+.result-card:nth-child(1){animation-delay:.04s} .result-card:nth-child(2){animation-delay:.09s}
+.result-card:nth-child(3){animation-delay:.14s} .result-card:nth-child(4){animation-delay:.19s}
+.result-card:nth-child(5){animation-delay:.24s}
+@keyframes slideUp { from { opacity:0; transform: translateY(18px); } to { opacity:1; transform: translateY(0); } }
+
+.card-top { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 14px; border-bottom: 1px solid rgba(74,124,57,0.08); }
+.rank-badge { display: flex; align-items: baseline; gap: 6px; }
+.rank-num { font-family: 'Playfair Display', serif; font-size: 2rem; font-weight: 900; color: var(--earth); line-height: 1; }
+.rank-label { font-size: 0.7rem; font-weight: 700; color: var(--mist); text-transform: uppercase; letter-spacing: 0.8px; }
+.card-scores { display: flex; gap: 18px; align-items: center; }
+.score-item { text-align: right; }
+.score-value { font-family: 'DM Mono', monospace; font-size: 1.05rem; font-weight: 500; color: var(--earth); }
+.score-label { font-size: 0.68rem; color: var(--mist); text-transform: uppercase; letter-spacing: 0.5px; }
+.soil-bar-wrap { display: flex; align-items: center; gap: 7px; margin-top: 2px; }
+.soil-bar { width: 56px; height: 4px; background: var(--sky); border-radius: 2px; overflow: hidden; }
+.soil-bar-fill { height: 100%; background: linear-gradient(90deg, var(--earth-light), var(--earth)); border-radius: 2px; }
+
+.crop-timeline { padding: 16px 22px; }
+.timeline-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--mist); margin-bottom: 12px; }
+.timeline-flow { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+.timeline-crop { display: flex; align-items: center; }
+.crop-node { background: var(--sky); border: 1.5px solid rgba(74,124,57,0.18); border-radius: 12px; padding: 11px 14px; min-width: 115px; transition: background 0.2s; }
+.crop-node:hover { background: var(--wheat); }
+.crop-name { font-weight: 700; color: var(--earth); font-size: 0.88rem; }
+.crop-meta { font-size: 0.72rem; color: var(--mist); margin-top: 3px; }
+.season-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+.crop-yield { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--earth-mid); margin-top: 5px; font-weight: 500; }
+.timeline-arrow { padding: 0 7px; color: var(--mist); font-size: 1.1rem; }
+
+.npk-section { padding: 0 22px 14px; display: flex; gap: 10px; }
+.npk-item { flex: 1; background: var(--sky); border-radius: 9px; padding: 9px 12px; text-align: center; }
+.npk-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--mist); }
+.npk-values { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 3px; flex-wrap: wrap; }
+.npk-start { font-family: 'DM Mono', monospace; font-size: 0.82rem; color: var(--mist); text-decoration: line-through; }
+.npk-end { font-family: 'DM Mono', monospace; font-size: 0.95rem; font-weight: 500; color: var(--earth); }
+.npk-delta { font-family: 'DM Mono', monospace; font-size: 0.7rem; padding: 1px 5px; border-radius: 4px; }
+.npk-delta.positive { background: rgba(39,174,96,0.14); color: #1a7a45; }
+.npk-delta.negative { background: rgba(192,57,43,0.1); color: var(--danger); }
+
+.fertilizer-section { padding: 0 22px 18px; }
+.fert-toggle { width: 100%; background: none; border: 1.5px solid rgba(74,124,57,0.15); border-radius: 9px; padding: 9px 13px; font-family: 'DM Sans', sans-serif; font-size: 0.83rem; font-weight: 600; color: var(--earth-mid); cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: all 0.18s; }
+.fert-toggle:hover { background: var(--sky); }
+.fert-arrow { transition: transform 0.25s; font-size: 0.75rem; }
+.fert-arrow.open { transform: rotate(180deg); }
+.fert-list { display: none; margin-top: 9px; }
+.fert-list.open { display: block; }
+.fert-item { background: linear-gradient(135deg,#FFFBF0,#FFF8E7); border: 1px solid rgba(212,160,23,0.18); border-radius: 10px; padding: 10px 13px; margin-bottom: 7px; display: flex; align-items: center; gap: 12px; }
+.fert-icon { font-size: 1.3rem; }
+.fert-info { flex: 1; }
+.fert-after { font-size: 0.75rem; color: var(--mist); }
+.fert-rec { font-size: 0.85rem; font-weight: 600; color: var(--soil); margin-top: 2px; }
+.fert-badge { background: var(--gold); color: white; font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+
+.card-actions { padding: 0 22px 14px; display: flex; gap: 8px; }
+
+.edit-strip { overflow: hidden; max-height: 0; transition: max-height 0.35s ease; padding: 0 22px; }
+.edit-strip.open { max-height: 320px; padding: 0 22px 16px; }
+.edit-strip-inner { background: var(--sky); border-radius: 12px; padding: 14px; border: 1px solid rgba(74,124,57,0.12); }
+.edit-strip-title { font-size: 0.7rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--mist); margin-bottom: 10px; }
+.edit-seq-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; align-items: center; }
+.edit-slot { display: flex; align-items: center; gap: 4px; background: white; border: 1.5px solid rgba(74,124,57,0.25); border-radius: 20px; padding: 5px 10px 5px 8px; font-size: 0.78rem; }
+.edit-slot-num { font-family: 'DM Mono', monospace; font-size: 0.66rem; background: var(--sky); color: var(--mist); padding: 1px 5px; border-radius: 4px; margin-right: 3px; }
+.edit-slot select { border: none; background: transparent; font-family: 'DM Sans', sans-serif; font-size: 0.78rem; font-weight: 600; color: var(--earth); outline: none; cursor: pointer; max-width: 120px; }
+.edit-btn-row { display: flex; gap: 8px; }
+.btn-re-eval { flex: 1; padding: 9px; background: var(--earth); color: white; border: none; border-radius: 9px; font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-re-eval:hover { background: var(--earth-mid); }
+.btn-re-eval:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-cancel-edit { padding: 9px 14px; border-radius: 9px; border: 1.5px solid rgba(74,124,57,0.25); background: white; color: var(--earth-mid); font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.18s; }
+.btn-cancel-edit:hover { background: var(--cream); }
+
+.eval-banner { border-radius: 16px; margin-bottom: 4px; overflow: hidden; border: 1px solid rgba(74,124,57,0.12); animation: slideUp 0.3s ease both; }
+.eval-banner-header { background: linear-gradient(135deg, var(--earth), var(--earth-mid)); padding: 16px 22px; display: flex; align-items: center; justify-content: space-between; }
+.eval-banner-title { font-family: 'Playfair Display', serif; color: white; font-size: 1.1rem; font-weight: 700; }
+.eval-fitness { font-family: 'DM Mono', monospace; background: rgba(255,255,255,0.15); color: white; padding: 5px 12px; border-radius: 20px; font-size: 0.88rem; }
+
+@media (max-width: 960px) {
+  main { grid-template-columns: 1fr; padding: 20px 18px 60px; }
+  .panel { position: static; max-height: none; }
+  header { padding: 18px 20px; }
+}
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-thumb { background: var(--mist); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌾</div>
+    <div class="logo-text">Crop<span>Cycle</span></div>
+  </div>
+  <div class="header-badge">AI-POWERED ROTATION PLANNER</div>
+</header>
+
+<main>
+  <aside class="panel">
+    <div class="panel-header">
+      <span style="font-size:1.2rem">🔧</span>
+      <h2>Configure Parameters</h2>
+    </div>
+    <div class="panel-body">
+
+      <div class="form-section">
+        <div class="section-label">🌱 Soil Nutrients (kg/ha)</div>
+        <div class="field-row">
+          <div class="field"><label>Nitrogen (N)</label><input type="number" id="initialN" value="90" min="0"></div>
+          <div class="field"><label>Phosphorus (P)</label><input type="number" id="initialP" value="45" min="0"></div>
+          <div class="field"><label>Potassium (K)</label><input type="number" id="initialK" value="50" min="0"></div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="section-label">📍 Location</div>
+        <div class="field">
+          <label>District</label>
+          <select id="district">
+            <option value="">— Select District —</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="section-label">📅 Planning Options</div>
+        <div class="field-row field-row-2">
+          <div class="field">
+            <label>Start Month</label>
+            <select id="startMonth">
+              <option value="1">January</option><option value="2">February</option><option value="3">March</option>
+              <option value="4">April</option><option value="5">May</option><option value="6" selected>June</option>
+              <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+              <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Priority</label>
+            <select id="priority">
+              <option value="balanced" selected>⚖️ Balanced</option>
+              <option value="profit">💰 Profit</option>
+              <option value="soil">🌿 Soil Health</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="form-section">
+        <div class="section-label">🌾 Select Crops to Include</div>
+        <div class="crops-grid" id="cropChips"></div>
+        <div class="crops-hint">Toggle crops for the optimizer to use. At least 2 required.</div>
+      </div>
+
+      <div class="form-section">
+        <div class="section-label">🔄 Rotation Length</div>
+        <div class="stepper">
+          <button class="stepper-btn" onclick="changeLen(-1)">−</button>
+          <div class="stepper-val" id="lenVal">3</div>
+          <button class="stepper-btn" onclick="changeLen(1)">+</button>
+          <span style="font-size:0.8rem;color:var(--mist);margin-left:6px;">crops in sequence</span>
+        </div>
+      </div>
+
+      <button class="btn-primary" onclick="runGenerate()" id="btnGenerate">
+        <span>⚡</span> Generate Top Rotations
+      </button>
+
+      <div class="divider" style="margin-top:18px;"></div>
+
+      <button class="own-plan-toggle" onclick="toggleOwnPlan()">
+        <span>✏️ Add Your Own Plan</span>
+        <span class="arrow" id="ownArrow">▼</span>
+      </button>
+
+      <div class="own-plan-body" id="ownPlanBody">
+        <div class="section-label" style="margin-bottom:8px;">Build your sequence</div>
+        <div class="own-plan-sequence" id="ownSeqDisplay">
+          <span style="font-size:0.78rem;color:var(--mist);">Tap crops below to add →</span>
+        </div>
+        <div class="own-plan-chips" id="ownPlanChips"></div>
+        <div style="font-size:0.71rem;color:var(--mist);margin-bottom:10px;">Tap a crop chip to add it to your sequence. Tap × on a tag to remove.</div>
+        <button class="btn-eval" onclick="runEvaluate()" id="btnEvaluate">
+          <span>🔍</span> Evaluate My Rotation
+        </button>
+      </div>
+
+    </div>
+  </aside>
+
+  <section>
+    <div class="results-title">Rotation Plans</div>
+    <div class="results-subtitle" id="resultsSubtitle">Configure your parameters and generate optimal crop sequences.</div>
+
+    <div class="error-bar" id="errorBar"><span>⚠️</span><span id="errorMsg"></span></div>
+
+    <div class="loading-state" id="loadingState">
+      <div class="loader-ring"></div>
+      <div class="loading-text" id="loadingText">Running Genetic Algorithm…</div>
+      <div class="loading-sub">Optimizing across hundreds of sequences</div>
+    </div>
+
+    <div id="outputContainer">
+      <div class="empty-state">
+        <div class="empty-icon">🌱</div>
+        <div class="empty-title">Ready to Plan</div>
+        <div class="empty-desc">Select crops, set parameters, and hit Generate to get AI-powered rotation sequences.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ═══ DATA ═══ */
+const DISTRICTS = [
+  "Ariyalur","Chengalpattu","Chennai","Coimbatore","Cuddalore",
+  "Dharmapuri","Dindigul","Erode","Kallakurichi","Kancheepuram",
+  "Karur","Krishnagiri","Madurai","Mayiladuthurai","Nagapattinam",
+  "Namakkal","Nilgiris","Perambalur","Pudukkottai","Ramanathapuram",
+  "Ranipet","Salem","Sivaganga","Tenkasi","Thanjavur","Theni",
+  "Thoothukudi","Tiruchirappalli","Tirunelveli","Tirupathur",
+  "Tiruppur","Tiruvallur","Tiruvannamalai","Tiruvarur","Vellore",
+  "Viluppuram","Virudhunagar"
+];
+
+const CROPS_LIST = ["Rice","Pigeon Pea","Cotton","Maize","Green Gram","Black Gram","Chickpea"];
+const CROP_ICONS = {"Rice":"🌾","Maize":"🌽","Cotton":"🪴","Pigeon Pea":"🫛","Green Gram":"🟢","Black Gram":"⚫","Chickpea":"🟡"};
+const SEASON_COLORS = {kharif:'#E8834A',rabi:'#4A90D9',monsoon:'#27AE60',summer:'#F39C12',zaid:'#9B59B6'};
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const API_BASE = 'http://127.0.0.1:5000';
+
+/* ═══ STATE ═══ */
+let selectedCrops = new Set(CROPS_LIST);
+let rotationLen = 3;
+let ownPlanCrops = [];
+let lastParams = null;
+let ownPlanOpen = false;
+
+/* ═══ INIT ═══ */
+document.addEventListener('DOMContentLoaded', () => {
+  populateDistricts();
+  renderCropChips();
+  renderOwnPlanChips();
+});
+
+/* ── Populate district dropdown ── */
+function populateDistricts() {
+  const sel = document.getElementById('district');
+  DISTRICTS.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d;
+    opt.textContent = d;
+    sel.appendChild(opt);
+  });
+}
+
+/* ── Crop chips (generate) ── */
+function renderCropChips() {
+  const g = document.getElementById('cropChips');
+  g.innerHTML = '';
+  CROPS_LIST.forEach(crop => {
+    const b = document.createElement('button');
+    b.className = 'crop-chip' + (selectedCrops.has(crop) ? ' selected' : '');
+    b.innerHTML = `${CROP_ICONS[crop]} ${crop}`;
+    b.onclick = () => {
+      if (selectedCrops.has(crop)) {
+        if (selectedCrops.size <= 2) return;
+        selectedCrops.delete(crop);
+        b.classList.remove('selected');
+      } else {
+        selectedCrops.add(crop);
+        b.classList.add('selected');
+      }
+    };
+    g.appendChild(b);
+  });
+}
+
+/* ── Stepper ── */
+function changeLen(d) {
+  rotationLen = Math.max(2, Math.min(8, rotationLen + d));
+  document.getElementById('lenVal').textContent = rotationLen;
+}
+
+/* ── Own plan chips ── */
+function renderOwnPlanChips() {
+  const c = document.getElementById('ownPlanChips');
+  c.innerHTML = '';
+  CROPS_LIST.forEach(crop => {
+    const b = document.createElement('button');
+    b.className = 'own-plan-chip';
+    b.innerHTML = `${CROP_ICONS[crop]} ${crop}`;
+    b.onclick = () => { ownPlanCrops.push(crop); renderOwnSeq(); };
+    c.appendChild(b);
+  });
+}
+
+function removeFromOwn(idx) { ownPlanCrops.splice(idx, 1); renderOwnSeq(); }
+
+function renderOwnSeq() {
+  const d = document.getElementById('ownSeqDisplay');
+  d.innerHTML = '';
+  if (!ownPlanCrops.length) {
+    d.innerHTML = '<span style="font-size:0.78rem;color:var(--mist);">Tap crops below to add →</span>';
+    return;
+  }
+  ownPlanCrops.forEach((c, i) => {
+    const t = document.createElement('div');
+    t.className = 'seq-tag';
+    t.innerHTML = `<span class="seq-num">${i+1}</span>${CROP_ICONS[c]} ${c} <span class="rm" onclick="removeFromOwn(${i})">×</span>`;
+    d.appendChild(t);
+  });
+}
+
+/* ── Toggle own plan ── */
+function toggleOwnPlan() {
+  ownPlanOpen = !ownPlanOpen;
+  document.getElementById('ownPlanBody').classList.toggle('open', ownPlanOpen);
+  document.getElementById('ownArrow').classList.toggle('open', ownPlanOpen);
+}
+
+/* ═══ PARAMS ═══ */
+function getCommonParams() {
+  return {
+    initialN: parseFloat(document.getElementById('initialN').value),
+    initialP: parseFloat(document.getElementById('initialP').value),
+    initialK: parseFloat(document.getElementById('initialK').value),
+    district: document.getElementById('district').value,
+    startMonth: parseInt(document.getElementById('startMonth').value),
+    priority: document.getElementById('priority').value
+  };
+}
+
+/* ═══ API ═══ */
+async function runGenerate() {
+  clearError();
+  if (!document.getElementById('district').value) { showError('Please select a district.'); return; }
+  if (selectedCrops.size < 2) { showError('Select at least 2 crops.'); return; }
+  setLoading(true, 'Running Genetic Algorithm…');
+  const btn = document.getElementById('btnGenerate');
+  btn.disabled = true;
+  lastParams = getCommonParams();
+  const body = { ...lastParams, rotationLength: rotationLen, crops: [...selectedCrops] };
+  try {
+    const res = await fetch(`${API_BASE}/optimize_rotation`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    setLoading(false);
+    displayGenerate(data.top_5, lastParams);
+  } catch(err) {
+    setLoading(false);
+    showError(`Cannot connect to API at ${API_BASE}. Make sure app.py is running. (${err.message})`);
+  } finally { btn.disabled = false; }
+}
+
+async function runEvaluate() {
+  if (!document.getElementById('district').value) { showError('Please select a district.'); return; }
+  if (ownPlanCrops.length < 2) { showError('Add at least 2 crops to evaluate.'); return; }
+  clearError();
+  setLoading(true, 'Evaluating your rotation…');
+  const btn = document.getElementById('btnEvaluate');
+  btn.disabled = true;
+  lastParams = getCommonParams();
+  const body = { ...lastParams, sequence: ownPlanCrops };
+  try {
+    const res = await fetch(`${API_BASE}/evaluate_rotation`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    setLoading(false);
+    displayEval(data, lastParams);
+  } catch(err) {
+    setLoading(false);
+    showError(`Cannot connect to API. (${err.message})`);
+  } finally { btn.disabled = false; }
+}
+
+async function reEvalCard(newSeq, cardEl, params) {
+  const strip = cardEl.querySelector('.edit-strip');
+  const btn = strip.querySelector('.btn-re-eval');
+  btn.disabled = true;
+  btn.innerHTML = '⏳ Evaluating…';
+  const body = { ...params, sequence: newSeq };
+  try {
+    const res = await fetch(`${API_BASE}/evaluate_rotation`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const nc = buildCard(data, -1, params, true);
+    nc.style.borderColor = 'var(--earth-light)';
+    cardEl.replaceWith(nc);
+  } catch(err) {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 Re-evaluate';
+    showError(`Re-evaluate failed: ${err.message}`);
+  }
+}
+
+/* ═══ DISPLAY ═══ */
+function displayGenerate(results, params) {
+  const c = document.getElementById('outputContainer');
+  c.innerHTML = '';
+  document.getElementById('resultsSubtitle').textContent = `Top ${results.length} optimized rotations — sorted by fitness score`;
+  if (!results?.length) { c.innerHTML = '<p style="color:var(--mist);text-align:center;padding:40px;">No results returned.</p>'; return; }
+  results.forEach((item, idx) => c.appendChild(buildCard(item, idx, params, false)));
+}
+
+function displayEval(data, params) {
+  const c = document.getElementById('outputContainer');
+  c.innerHTML = '';
+  document.getElementById('resultsSubtitle').textContent = 'Your custom rotation — evaluated';
+  const banner = document.createElement('div');
+  banner.className = 'eval-banner';
+  banner.innerHTML = `<div class="eval-banner-header"><div class="eval-banner-title">✏️ Your Custom Rotation</div><div class="eval-fitness">Fitness: ${data.fitness.toFixed(4)}</div></div>`;
+  c.appendChild(banner);
+  c.appendChild(buildCard(data, -1, params, true));
+}
+
+/* ═══ CARD ═══ */
+function buildCard(item, idx, params, isCustom) {
+  const card = document.createElement('div');
+  card.className = 'result-card';
+  const soilW = Math.min(100, item.soil_health ?? 80);
+  const stripId = 'strip_' + Math.random().toString(36).slice(2);
+
+  card.innerHTML = `
+    <div class="card-top">
+      <div class="rank-badge">
+        ${!isCustom
+          ? `<div class="rank-num">#${idx+1}</div><div class="rank-label">Rank</div>`
+          : `<div class="rank-num" style="font-size:1.3rem;margin-right:4px">✏️</div><div class="rank-label">Custom</div>`}
+      </div>
+      <div class="card-scores">
+        <div class="score-item">
+          <div class="score-value">${item.fitness.toFixed(3)}</div>
+          <div class="score-label">Fitness</div>
+        </div>
+        <div class="score-item">
+          <div class="soil-bar-wrap">
+            <div class="soil-bar"><div class="soil-bar-fill" style="width:${soilW}%"></div></div>
+            <div class="score-value">${soilW}</div>
+          </div>
+          <div class="score-label">Soil Health</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const tl = document.createElement('div');
+  tl.className = 'crop-timeline';
+  tl.innerHTML = `
+    <div class="timeline-label">Crop Sequence</div>
+    <div class="timeline-flow">
+      ${item.explanation.map((exp, i) => `
+        <div class="timeline-crop">
+          <div class="crop-node">
+            <div class="crop-name">${CROP_ICONS[exp.crop]||''} ${exp.crop}</div>
+            <div class="crop-meta"><span class="season-dot" style="background:${seasonColor(exp.season ?? deriveSeason(exp.month))}"></span>${exp.season ?? deriveSeason(exp.month)} · ${MONTHS[(exp.month-1+12)%12]}</div>
+            <div class="crop-yield">📦 ${exp.yield?.toFixed(1)??'–'} t/ha</div>
+          </div>
+          ${i < item.explanation.length-1 ? '<div class="timeline-arrow">→</div>' : ''}
+        </div>
+      `).join('')}
+    </div>
+  `;
+  card.appendChild(tl);
+
+  const npk = document.createElement('div');
+  npk.className = 'npk-section';
+  npk.innerHTML = ['N','P','K'].map((l,i) => {
+    const delta = (item.final_npk[i] - [params.initialN,params.initialP,params.initialK][i]).toFixed(0);
+    const cls = delta >= 0 ? 'positive' : 'negative';
+    return `<div class="npk-item">
+      <div class="npk-label">${l}</div>
+      <div class="npk-values">
+        <span class="npk-start">${[params.initialN,params.initialP,params.initialK][i]}</span>
+        <span>→</span>
+        <span class="npk-end">${item.final_npk[i].toFixed(0)}</span>
+        <span class="npk-delta ${cls}">${delta>=0?'+':''}${delta}</span>
+      </div>
+    </div>`;
+  }).join('');
+  card.appendChild(npk);
+
+  if (item.fertilizer_advice?.length) {
+    const fertEl = document.createElement('div');
+    fertEl.className = 'fertilizer-section';
+    const fid = 'fert_'+Math.random().toString(36).slice(2);
+    fertEl.innerHTML = `
+      <button class="fert-toggle" onclick="toggleFert('${fid}',this)">
+        🧪 Fertilizer Advice (${item.fertilizer_advice.length} rec${item.fertilizer_advice.length>1?'s':''})
+        <span class="fert-arrow" id="fa_${fid}">▼</span>
+      </button>
+      <div class="fert-list" id="${fid}">
+        ${item.fertilizer_advice.map(f => {
+          const recs = Object.entries(f.recommend_fertilizer).map(([k,v])=>`${k.replace('_kg','')}: ${v} kg`).join(', ');
+          return `<div class="fert-item">
+            <div class="fert-icon">🧪</div>
+            <div class="fert-info">
+              <div class="fert-after">After ${f.after_crop} · ${f.season}</div>
+              <div class="fert-rec">${recs}</div>
+            </div>
+            <div class="fert-badge">${f.npk_level?.join(',')} NPK</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    card.appendChild(fertEl);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  const modBtn = document.createElement('button');
+  modBtn.className = 'btn-secondary';
+  modBtn.innerHTML = '✏️ Modify Rotation';
+  modBtn.onclick = () => {
+    const strip = document.getElementById(stripId);
+    const open = strip.classList.toggle('open');
+    modBtn.innerHTML = open ? '✖ Close' : '✏️ Modify Rotation';
+  };
+  actions.appendChild(modBtn);
+  card.appendChild(actions);
+
+  const currentSeq = item.explanation.map(e => e.crop);
+  const strip = document.createElement('div');
+  strip.className = 'edit-strip';
+  strip.id = stripId;
+  strip.innerHTML = `
+    <div class="edit-strip-inner">
+      <div class="edit-strip-title">Swap crops in the sequence, then re-evaluate</div>
+      <div class="edit-seq-row">
+        ${currentSeq.map((crop, i) => `
+          <div class="edit-slot">
+            <span class="edit-slot-num">${i+1}</span>
+            <select id="${stripId}_s${i}">
+              ${CROPS_LIST.map(c=>`<option value="${c}" ${c===crop?'selected':''}>${CROP_ICONS[c]} ${c}</option>`).join('')}
+            </select>
+          </div>
+        `).join('')}
+      </div>
+      <div class="edit-btn-row">
+        <button class="btn-re-eval" id="${stripId}_btn">🔍 Re-evaluate</button>
+        <button class="btn-cancel-edit" onclick="document.getElementById('${stripId}').classList.remove('open')">Cancel</button>
+      </div>
+    </div>
+  `;
+  card.appendChild(strip);
+
+  setTimeout(() => {
+    const btn = document.getElementById(`${stripId}_btn`);
+    if (btn) btn.onclick = () => {
+      const newSeq = currentSeq.map((_,i) => document.getElementById(`${stripId}_s${i}`).value);
+      reEvalCard(newSeq, card, params);
+    };
+  }, 0);
+
+  return card;
+}
+
+/* ═══ UTILS ═══ */
+function deriveSeason(m) {
+  if (!m) return '—';
+  if ([6,7,8,9,10].includes(m)) return 'kharif';
+  if ([11,12,1,2,3].includes(m)) return 'rabi';
+  return 'summer';
+}
+function seasonColor(s) {
+  if (!s || s === 'undefined') return '#888';
+  return SEASON_COLORS[s.toLowerCase()] || '#888';
+}
+function setLoading(show, text) {
+  document.getElementById('loadingState').classList.toggle('show', show);
+  if (text) document.getElementById('loadingText').textContent = text;
+  if (show) document.getElementById('outputContainer').innerHTML = '';
+}
+function showError(msg) { const e=document.getElementById('errorBar'); e.classList.add('show'); document.getElementById('errorMsg').textContent = msg; }
+function clearError() { document.getElementById('errorBar').classList.remove('show'); }
+function toggleFert(id, btn) {
+  const l=document.getElementById(id); const a=document.getElementById('fa_'+id);
+  if(!l)return; const o=l.classList.toggle('open'); if(a) a.classList.toggle('open',o);
+}
+</script>
+</body>
+</html>
